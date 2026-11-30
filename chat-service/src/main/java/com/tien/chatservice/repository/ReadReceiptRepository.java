@@ -10,6 +10,10 @@ import com.tien.chatservice.entity.ReadReceipt;
 
 @Repository
 public interface ReadReceiptRepository extends MongoRepository<ReadReceipt, String> {
+    void deleteAllByConversationId(String conversationId);
+
+    void deleteAllByMessageId(String messageId);
+
     Optional<ReadReceipt> findByMessageIdAndUserId(String messageId, String userId);
 
     List<ReadReceipt> findAllByMessageId(String messageId);

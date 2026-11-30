@@ -8,14 +8,14 @@ Ngày kiểm tra: **2026-12-01**, múi giờ Asia/Bangkok.
 | --- | --- |
 | Build Maven toàn bộ 13 module | PASS |
 | Test Maven | 89 test khác nhau, 0 failure/error/skip |
-| Integration API qua gateway và kiểm tra trực tiếp service | 12 kịch bản PASS; 203 HTTP request trên 133 mẫu method/path, gồm cả ca bị từ chối |
-| FE Vitest | 19/19 PASS |
+| Integration API qua gateway và kiểm tra trực tiếp service | 15 kịch bản PASS; 237 HTTP request trên 133 mẫu method/path, gồm cả ca bị từ chối |
+| FE Vitest | 25/25 PASS |
 | FE production build | PASS |
 | Đối chiếu FE với OpenAPI runtime của 9 service nghiệp vụ | 127 khai báo đường dẫn khớp |
-| Chromium E2E trên dev server | 15/15 PASS |
-| Chromium trên production build qua Vite preview | 3/3 PASS |
+| Chromium E2E trên dev server | 20/20 PASS |
+| Chromium trên production build qua Vite preview | 7/7 PASS |
 
-Maven được chạy full reactor trước, sau đó chạy lại riêng interaction-service và các thư viện phụ thuộc khi sửa bổ sung JSON 401. Tổng 89 test lấy từ báo cáo Surefire của từng module. Đối chiếu OpenAPI xác minh đường dẫn được khai báo; không phải phép chứng minh mọi tổ hợp HTTP method, payload và phân quyền của mỗi đường dẫn.
+Maven được chạy full reactor trước, sau đó chạy lại riêng interaction-service và các thư viện phụ thuộc khi sửa bổ sung JSON 401. Tổng 89 test lấy từ báo cáo Surefire của từng module. Lần rà soát bổ sung đã build/test lại chat-service (12 test) và interaction-service (8 test), cùng các thư viện phụ thuộc; đều PASS. Đối chiếu OpenAPI xác minh đường dẫn được khai báo; không phải phép chứng minh mọi tổ hợp HTTP method, payload và phân quyền của mỗi đường dẫn.
 
 Môi trường thực tế: OpenJDK 21, Maven 3.9.12, Node 26.13.1; MySQL 8.4, MongoDB 7.0 và Kafka 3.9.1 trong stack Docker Compose riêng `friendify-test`. Cả 11 ứng dụng Spring Boot đã chạy local. Không dùng database production. Tài khoản test dùng miền `example.invalid`; OTP được lấy từ MySQL test để kiểm tra nghiệp vụ, không chứng minh email được giao tới hộp thư thật.
 
@@ -55,6 +55,18 @@ Môi trường thực tế: OpenJDK 21, Maven 3.9.12, Node 26.13.1; MySQL 8.4, M
 15. Thông báo trong app phụ thuộc thành công của email; tách hai nhánh xử lý.
 16. Bổ sung validation trường bắt buộc/mật khẩu và SecureRandom cho OTP; bỏ log mật khẩu admin.
 17. Preview FE thiếu API proxy; tài liệu FE vẫn mô tả mock-only. Cập nhật cách chạy/test và cấu hình môi trường mẫu.
+
+## Rà soát bổ sung: chat và xóa bình luận
+
+- Sửa kết nối STOMP bị ngắt mỗi lần danh sách chat thay đổi; trang chat và hộp chat chia sẻ kết nối nhưng mỗi nơi giữ callback riêng. Reconnect phục hồi các đăng ký, logout hủy cả kết nối đang chờ.
+- Xác định tin nhắn của mình bằng ID người gửi, thay đúng một tin nhắn tạm khi có xác nhận; không xóa nhầm các lượt gửi liên tiếp. Sửa/xóa tin và gửi qua REST đều phát sự kiện realtime cho FE.
+- API conversation trả nội dung/thời gian tin gần nhất và sắp xếp danh sách theo hoạt động. Nhóm cùng thành viên vẫn tạo độc lập; DIRECT tái sử dụng đúng cuộc trò chuyện và tương thích khóa dữ liệu cũ.
+- Admin cuối cùng rời nhóm sẽ chuyển quyền cho thành viên còn lại. Xóa conversation hoặc tin nhắn dọn cả message/read receipt liên quan.
+- Đánh dấu đã đọc tất cả tin nhận trong trang vừa tải, thay vì tối đa 10; không gọi API đánh dấu tin do chính mình gửi.
+- Xóa bình luận cha dọn mọi cấp trả lời và like của chúng; API regression kiểm tra trực tiếp MySQL. Dọn dữ liệu chat được kiểm tra trực tiếp MongoDB.
+- Logo Header và trang quên mật khẩu dùng import asset để hoạt động trong bản production.
+
+Bộ API bổ sung kiểm tra nhóm độc lập/DIRECT, preview sau sửa/xóa, kế thừa admin và dọn dữ liệu. E2E chat dùng hai phiên đăng nhập thật: gửi liên tiếp, phân biệt người gửi, sửa/xóa qua REST, reload, unread với 12 tin nhận, rồi điều hướng sang hộp chat ở trang chủ để gửi/nhận tiếp. Bản production chạy lại 7 luồng đăng nhập, reset password, profile và chat; xác nhận logo tải được.
 
 ## Giới hạn còn lại
 

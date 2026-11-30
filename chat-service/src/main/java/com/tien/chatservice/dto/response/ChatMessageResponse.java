@@ -18,6 +18,7 @@ import lombok.experimental.FieldDefaults;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ChatMessageResponse {
     String id;
+    String eventType;
     String conversationId;
     boolean me;
     String message;

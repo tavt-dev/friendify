@@ -2,6 +2,8 @@ package com.tien.chatservice.service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.UUID;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -27,6 +29,8 @@ import com.tien.chatservice.exception.AppException;
 import com.tien.chatservice.exception.ErrorCode;
 import com.tien.chatservice.mapper.ConversationMapper;
 import com.tien.chatservice.repository.ConversationRepository;
+import com.tien.chatservice.repository.ChatMessageRepository;
+import com.tien.chatservice.repository.ReadReceiptRepository;
 import com.tien.chatservice.repository.httpclient.ProfileClient;
 
 import lombok.AccessLevel;
@@ -45,6 +49,8 @@ public class ConversationService {
     static int MIN_GROUP_PARTICIPANTS_AFTER_LEAVE = 2;
 
     ConversationRepository conversationRepository;
+    ChatMessageRepository chatMessageRepository;
+    ReadReceiptRepository readReceiptRepository;
     ProfileClient profileClient;
 
     ConversationMapper conversationMapper;
@@ -52,13 +58,18 @@ public class ConversationService {
     public List<ConversationResponse> myConversations() {
         String userId = getCurrentUserId();
         List<Conversation> conversations = conversationRepository.findAllByParticipantIdsContains(userId);
-        return conversations.stream().map(this::toConversationResponse).toList();
+        return conversations.stream().map(this::toConversationResponse)
+                .sorted(Comparator.comparing((ConversationResponse response) -> response.getLastMessageDate() != null
+                        ? response.getLastMessageDate() : response.getCreatedDate(),
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
     }
 
     public ConversationResponse create(ConversationRequest request) {
         String currentUserId = getCurrentUserId();
         validateConversationRequest(request);
 
+        validateNoDuplicateParticipantIds(request.getParticipantIds());
         ProfileResponse currentUserInfo = getProfileOrThrow(currentUserId);
         List<String> otherParticipantIds = getOtherParticipantIds(request.getParticipantIds(), currentUserId);
         List<ProfileResponse> participantProfiles = getProfilesOrThrow(otherParticipantIds);
@@ -115,7 +126,7 @@ public class ConversationService {
             validateAdminPermission(conversation, userId);
         }
 
-        conversationRepository.delete(conversation);
+        deleteConversationData(conversation);
     }
 
     @Transactional
@@ -283,7 +294,7 @@ public class ConversationService {
         validateParticipantAccess(conversation, userId);
 
         if (conversation.getTypeConversation() == TypeConversation.DIRECT) {
-            conversationRepository.delete(conversation);
+            deleteConversationData(conversation);
             return;
         }
 
@@ -292,8 +303,11 @@ public class ConversationService {
                 .collect(Collectors.toList());
 
         if (updatedParticipants.size() < MIN_GROUP_PARTICIPANTS_AFTER_LEAVE) {
-            conversationRepository.delete(conversation);
+            deleteConversationData(conversation);
         } else {
+            if (updatedParticipants.stream().noneMatch(participant -> participant.getRole() == ParticipantRole.ADMIN)) {
+                updatedParticipants.get(0).setRole(ParticipantRole.ADMIN);
+            }
             conversation.setParticipants(updatedParticipants);
             conversation.setModifiedDate(Instant.now());
             conversationRepository.save(conversation);
@@ -400,31 +414,21 @@ public class ConversationService {
 
     private Conversation findOrCreateConversation(
             TypeConversation typeConversation, List<ParticipantInfo> participantInfos, String userIdHash, String conversationName) {
-        return conversationRepository
-                .findByParticipantsHash(userIdHash)
-                .filter(conv -> conv.getTypeConversation() == typeConversation)
-                .map(conv -> {
-                    // Đảm bảo role đúng cho conversation cũ
-                    // DIRECT: tất cả phải là ADMIN
-                    // GROUP: giữ nguyên role hiện tại
-                    if (conv.getTypeConversation() == TypeConversation.DIRECT) {
-                        List<ParticipantInfo> normalizedParticipants = conv.getParticipants().stream()
-                                .map(p -> ParticipantInfo.builder()
-                                        .userId(p.getUserId())
-                                        .username(p.getUsername())
-                                        .firstName(p.getFirstName())
-                                        .lastName(p.getLastName())
-                                        .avatar(p.getAvatar())
-                                        .role(ParticipantRole.ADMIN) // DIRECT: tất cả đều là ADMIN
-                                        .build())
-                                .collect(Collectors.toList());
-                        conv.setParticipants(normalizedParticipants);
-                        conv.setModifiedDate(Instant.now());
-                        return conversationRepository.save(conv);
-                    }
-                    return conv;
-                })
-                .orElseGet(() -> createNewConversation(typeConversation, participantInfos, userIdHash, conversationName));
+        if (typeConversation == TypeConversation.GROUP) {
+            return createNewConversation(typeConversation, participantInfos, "group:" + UUID.randomUUID(), conversationName);
+        }
+        // Keep existing direct chats, including those created before type-specific keys.
+        var existing = conversationRepository.findByParticipantsHash("direct:" + userIdHash)
+                .or(() -> conversationRepository.findByParticipantsHash(userIdHash)
+                        .filter(conversation -> conversation.getTypeConversation() == TypeConversation.DIRECT));
+        return existing.orElseGet(() -> createNewConversation(
+                typeConversation, participantInfos, "direct:" + userIdHash, conversationName));
+    }
+
+    private void deleteConversationData(Conversation conversation) {
+        readReceiptRepository.deleteAllByConversationId(conversation.getId());
+        chatMessageRepository.deleteAllByConversationId(conversation.getId());
+        conversationRepository.delete(conversation);
     }
 
     private Conversation createNewConversation(
@@ -494,6 +498,11 @@ public class ConversationService {
             enrichDirectConversationResponse(conversationResponse, conversation, currentUserId);
         }
 
+        chatMessageRepository.findFirstByConversationIdOrderByCreatedDateDesc(conversation.getId())
+                .ifPresent(message -> {
+                    conversationResponse.setLastMessage(message.getMessage());
+                    conversationResponse.setLastMessageDate(message.getCreatedDate());
+                });
         return conversationResponse;
     }
 

@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -142,15 +144,16 @@ public class CommentService {
         Comment comment = commentRepository.findByIdAndUserId(commentId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
 
-        // Delete all replies first
-        List<Comment> replies = commentRepository.findByParentCommentIdOrderByCreatedAtAsc(commentId);
-        commentRepository.deleteAll(replies);
-
-        // Delete likes on this comment
-        likeRepository.deleteByCommentId(commentId);
-
-        // Delete the comment
-        commentRepository.delete(comment);
+        // Collect every descendant before deleting, including replies to replies.
+        Set<String> commentIds = new LinkedHashSet<>();
+        commentIds.add(commentId);
+        List<String> frontier = List.of(commentId);
+        while (!frontier.isEmpty()) {
+            frontier = commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(frontier).stream()
+                    .map(Comment::getId).filter(commentIds::add).toList();
+        }
+        for (String id : commentIds) likeRepository.deleteByCommentId(id);
+        commentRepository.deleteAllById(commentIds);
 
         // Publish event
         publishCommentEvent(comment, "DELETED");

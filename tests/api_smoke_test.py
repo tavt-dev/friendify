@@ -299,6 +299,75 @@ class ApiSmokeTests(unittest.TestCase):
         api('DELETE', base + '/participants/' + self.c['id'], self.ta)
         api('DELETE', base, self.ta)
 
+    def test_chat_group_identity_previews_and_cleanup(self):
+        created = []
+        def conversation(kind, name):
+            result = api('POST', '/chat/conversations', self.ta, {
+                'typeConversation': kind, 'participantIds': [self.b['id']], 'conversationName': name})
+            created.append(result['id'])
+            return result['id']
+        try:
+            first = conversation('GROUP', 'First independent group')
+            second = conversation('GROUP', 'Second independent group')
+            direct = conversation('DIRECT', 'Direct chat')
+            self.assertEqual(direct, conversation('DIRECT', 'Same direct chat'))
+            self.assertEqual(3, len({first, second, direct}))
+            api('POST', '/chat/conversations', self.ta, {'typeConversation': 'GROUP',
+                'participantIds': [self.b['id'], self.b['id']]}, expected=400)
+            message = api('POST', '/chat/messages', self.ta, {'conversationId': first, 'message': 'Latest preview'})
+            mid = message['id']
+            api('POST', '/chat/messages/' + mid + '/read', self.tb)
+            preview = api('GET', '/chat/conversations/' + first, self.tb)
+            self.assertEqual('Latest preview', preview['lastMessage'])
+            self.assertTrue(preview['lastMessageDate'])
+            api('PUT', '/chat/messages/' + mid, self.ta, {'message': 'Edited preview'})
+            self.assertEqual('Edited preview', api('GET', '/chat/conversations/' + first, self.tb)['lastMessage'])
+            api('DELETE', '/chat/messages/' + mid, self.ta)
+            self.assertIsNone(api('GET', '/chat/conversations/' + first, self.tb).get('lastMessage'))
+            leftover = api('POST', '/chat/messages', self.ta, {'conversationId': first, 'message': 'Removed with conversation'})
+            api('POST', '/chat/messages/' + leftover['id'] + '/read', self.tb)
+            api('DELETE', '/chat/conversations/' + first, self.ta)
+            created.remove(first)
+            remaining = subprocess.check_output(['docker', 'compose', '-f', 'compose.test.yaml', 'exec', '-T',
+                'mongo', 'mongosh', '--quiet', 'chat-service', '--eval',
+                "db.chat_message.countDocuments({conversationId:'" + first + "'}) + db.read_receipt.countDocuments({conversationId:'" + first + "'})"], cwd=ROOT, text=True).strip()
+            self.assertEqual('0', remaining)
+        finally:
+            for cid in set(created):
+                api('DELETE', '/chat/conversations/' + cid, self.ta)
+
+    def test_group_chat_retains_admin_after_creator_leaves(self):
+        conversation = api('POST', '/chat/conversations', self.ta, {'typeConversation': 'GROUP',
+            'participantIds': [self.b['id'], self.c['id']], 'conversationName': 'Admin succession'})
+        base = '/chat/conversations/' + conversation['id']
+        api('POST', base + '/leave', self.ta)
+        remaining = api('GET', base, self.tb)
+        admins = [participant for participant in remaining['participants'] if participant['role'] == 'ADMIN']
+        self.assertEqual(1, len(admins))
+        admin = next(user for user in [self.b, self.c] if user['id'] == admins[0]['userId'])
+        api('PUT', base, admin['token'], {'conversationName': 'Still manageable'})
+        api('DELETE', base, admin['token'])
+
+    def test_comment_subtree_delete_removes_descendants_and_likes(self):
+        post = self.post()
+        pid = post['id']
+        try:
+            root = api('POST', '/interaction/comments', self.ta, {'postId': pid, 'content': 'Root'})
+            reply = api('POST', '/interaction/comments', self.tb, {
+                'postId': pid, 'content': 'Child', 'parentCommentId': root['id']})
+            leaf = api('POST', '/interaction/comments', self.tb, {
+                'postId': pid, 'content': 'Grandchild', 'parentCommentId': reply['id']})
+            for comment in [root, reply, leaf]:
+                api('POST', '/interaction/likes', self.tb, {'commentId': comment['id']})
+            api('DELETE', '/interaction/comments/' + root['id'], self.ta)
+            self.assertEqual('0', sql("SELECT COUNT(*) FROM interaction_service.comments WHERE post_id='" + pid + "'"))
+            ids = ','.join("'" + comment['id'] + "'" for comment in [root, reply, leaf])
+            self.assertEqual('0', sql('SELECT COUNT(*) FROM interaction_service.likes WHERE comment_id IN (' + ids + ')'))
+            for comment in [root, reply, leaf]:
+                api('GET', '/interaction/comments/' + comment['id'], self.ta, expected=404)
+        finally:
+            api('DELETE', '/post/' + pid, self.ta)
+
     def test_groups_and_group_posts(self):
         group = api('POST', '/group/groups', self.ta, {'name': 'Smoke ' + uuid.uuid4().hex[:6],
                     'privacy': 'PUBLIC', 'requiresApproval': False, 'allowPosting': True})

@@ -12,6 +12,10 @@ import com.tien.chatservice.entity.ChatMessage;
 
 @Repository
 public interface ChatMessageRepository extends MongoRepository<ChatMessage, String> {
+    Optional<ChatMessage> findFirstByConversationIdOrderByCreatedDateDesc(String conversationId);
+
+    void deleteAllByConversationId(String conversationId);
+
     List<ChatMessage> findAllByConversationIdOrderByCreatedDateDesc(String conversationId);
 
     Page<ChatMessage> findAllByConversationIdOrderByCreatedDateDesc(String conversationId, Pageable pageable);

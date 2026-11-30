@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tien.chatservice.constant.ParticipantRole;
@@ -26,6 +27,7 @@ import com.tien.chatservice.exception.ErrorCode;
 import com.tien.chatservice.mapper.ChatMessageMapper;
 import com.tien.chatservice.repository.ChatMessageRepository;
 import com.tien.chatservice.repository.ConversationRepository;
+import com.tien.chatservice.repository.ReadReceiptRepository;
 import com.tien.chatservice.repository.httpclient.ProfileClient;
 
 import lombok.AccessLevel;
@@ -48,6 +50,8 @@ public class ChatMessageService {
     ProfileClient profileClient;
 
     ConversationRepository conversationRepository;
+    ReadReceiptRepository readReceiptRepository;
+    SimpMessagingTemplate messagingTemplate;
 
     public ChatMessageResponse create(ChatMessageRequest request) {
         String userId = getCurrentUserId();
@@ -56,7 +60,8 @@ public class ChatMessageService {
         ProfileResponse userInfo = getProfileOrThrow(userId);
         ChatMessage chatMessage = buildChatMessage(request, userInfo, conversation, userId);
 
-        chatMessageRepository.save(chatMessage);
+        chatMessage = chatMessageRepository.save(chatMessage);
+        broadcast(chatMessage, "CREATED");
 
         return toChatMessageResponse(chatMessage, userId);
     }
@@ -118,6 +123,7 @@ public class ChatMessageService {
         message.setMessage(request.getMessage());
         message = chatMessageRepository.save(message);
 
+        broadcast(message, "UPDATED");
         log.info("User {} đã cập nhật message {}", userId, messageId);
         return toChatMessageResponse(message, userId);
     }
@@ -133,8 +139,16 @@ public class ChatMessageService {
         // Kiểm tra người dùng có quyền truy cập conversation không
         validateConversationAccess(message.getConversationId(), userId);
 
+        readReceiptRepository.deleteAllByMessageId(messageId);
         chatMessageRepository.delete(message);
+        broadcast(message, "DELETED");
         log.info("User {} đã xóa message {}", userId, messageId);
+    }
+
+    private void broadcast(ChatMessage message, String eventType) {
+        ChatMessageResponse event = toChatMessageResponse(message, null);
+        event.setEventType(eventType);
+        messagingTemplate.convertAndSend("/topic/conversation/" + message.getConversationId(), event);
     }
 
     private String getCurrentUserId() {
