@@ -25,7 +25,6 @@
 - **Backend**: Java 17, Spring Boot 3.5.5, Spring Cloud
 - **Database**: MySQL, MongoDB
 - **Message Queue**: Apache Kafka
-- **Cache**: Redis
 - **Authentication**: JWT, OAuth2
 - **APIs**: Swagger (Springdoc OpenAPI)
 - **Storage**: Cloudinary (media)
@@ -36,11 +35,11 @@
 ### Yêu cầu
 - Java 17+, Maven 3.6+
 - MySQL 8.0+, MongoDB 6.0+
-- Redis 6.0+, Apache Kafka 3.0+
+- Apache Kafka 3.0+
 
 ### Chạy services
 
-1. **Khởi động infrastructure**: MySQL, MongoDB, Redis, Kafka
+1. **Khởi động infrastructure**: MySQL, MongoDB, Kafka
 
 2. **Khởi động services theo thứ tự**:
    ```bash
@@ -98,3 +97,39 @@ microservice-social-network/
 ## 📜 License
 
 Dự án này được tạo cho mục đích **giáo dục** và không dùng cho mục đích thương mại.
+
+## Build và test toàn hệ thống
+
+Repo có Maven aggregator tại thư mục gốc. Chạy `mvn package -DskipTests` từ gốc để build cả 13 module (11 ứng dụng và 2 thư viện).
+
+Môi trường local test riêng, yêu cầu Docker Compose, Python 3, Java 17+ và Maven:
+
+```bash
+cp .env.example .env
+# Chỉ dùng giá trị mặc định trong .env.example cho local test.
+docker compose -f compose.test.yaml up -d --wait
+mvn -B -ntp package -DskipTests
+python3 scripts/local-services.py start
+
+# Export cấu hình cho các Spring context test.
+set -a
+. ./.env
+set +a
+mvn -B -ntp test -DargLine=-Xmx256m
+python3 -m unittest discover -s tests -p '*test.py' -v
+```
+
+Script runner sao chép JAR sang `.run/` trước khi chạy, nên build lại không ghi đè JAR đang được classloader sử dụng. Log, PID và tài khoản E2E chỉ nằm trong `.run/` (được Git bỏ qua). `JWT_SIGNER_KEY` cần đồng nhất giữa các service, tối thiểu 64 byte; không dùng key test khi triển khai thật. Thay `.env` không tự cập nhật tiến trình đang chạy: stop/start để nhận cấu hình mới.
+
+Các kết nối mặc định: MySQL 3306, MongoDB 27017 và Kafka 9094. Test tạo database và tài khoản riêng trong stack `friendify-test`. Không trỏ bộ API test này vào dữ liệu production. API prefix của gateway là `/api/v1`; Swagger của từng service có tại `http://localhost:<port>/<service>/swagger-ui.html`. Config Server chạy trước các service còn lại.
+
+Tắt các tiến trình/container test đã tạo:
+
+```bash
+python3 scripts/local-services.py stop
+docker compose -f compose.test.yaml down
+```
+
+Cloudinary (`CLOUD_NAME`, `API_KEY`, `API_SECRET`), Brevo (`BREVO_APIKEY`) và Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`) cần thông tin hợp lệ để chạy tích hợp thật. Key mẫu chỉ giúp khởi động và chạy test độc lập. Giao tiếp `/internal/**` dành cho service gọi trực tiếp; gateway từ chối các đường dẫn này. Khi triển khai cần đặt các cổng service và Config Server trong mạng nội bộ.
+
+Chi tiết phạm vi, kết quả và giới hạn kiểm thử: [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
