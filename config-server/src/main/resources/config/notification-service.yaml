@@ -15,9 +15,9 @@ spring:
     name: notification-service
   data:
     mongodb:
-      uri: mongodb://root:814362@localhost:27017/notification-service?authSource=admin
+      uri: ${MONGODB_URI:mongodb://localhost:27017/notification-service}
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     consumer:
       group-id: notification-group
       auto-offset-reset: earliest
@@ -28,4 +28,7 @@ spring:
 notification:
   email:
     brevo-url: ${BREVO_URL:https://api.brevo.com}
-    brevo-apikey: ${BREVO_APIKEY}
+    brevo-apikey: ${BREVO_APIKEY:}
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

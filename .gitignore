@@ -1,0 +1,7 @@
+.env
+.run/
+**/target/
+.idea/
+*.iml
+__pycache__/
+*.py[cod]

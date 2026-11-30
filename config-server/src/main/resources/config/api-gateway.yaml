@@ -9,11 +9,10 @@ spring:
     name: api-gateway
   cloud:
     gateway:
-      default-filters:
-        - RemoveRequestHeader=Cookie
-        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin RETAIN_UNIQUE
       server:
         webflux:
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin RETAIN_UNIQUE
           routes:
             # ========== IDENTITY ==========
             - id: identity_service
@@ -22,6 +21,7 @@ spring:
                 - Path=${app.api-prefix}/identity/**
               filters:
                 - StripPrefix=2
+                - RewriteResponseHeader=Set-Cookie, Path=/identity, Path=${app.api-prefix}/identity
             # ========== PROFILE ==========
             - id: profile_service
               uri: http://localhost:8082
@@ -29,13 +29,6 @@ spring:
                 - Path=${app.api-prefix}/profile/**
               filters:
                 - StripPrefix=2
-            # ========== PROFILE - Internal endpoints (for direct service calls) ==========
-            - id: profile_service_internal
-              uri: http://localhost:8082
-              predicates:
-                - Path=/profile/internal/**
-              filters:
-                - StripPrefix=1
             # ========== NOTIFICATION ==========
             - id: notification_service
               uri: http://localhost:8083
@@ -55,6 +48,14 @@ spring:
               uri: http://localhost:8085
               predicates:
                 - Path=${app.api-prefix}/file/**
+              filters:
+                - StripPrefix=2
+            # SockJS authenticates in the STOMP CONNECT frame.
+            - id: chat_websocket
+              uri: ws://localhost:8086
+              predicates:
+                - Path=${app.api-prefix}/chat/ws/**
+                - Header=Upgrade, (?i)websocket
               filters:
                 - StripPrefix=2
             # ========== CHAT ==========
@@ -94,4 +95,4 @@ management:
 
 logging:
   level:
-    org.springframework.cloud.gateway: DEBUG
+    org.springframework.cloud.gateway: INFO

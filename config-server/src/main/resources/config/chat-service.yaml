@@ -15,9 +15,13 @@ spring:
     name: chat-service
   data:
     mongodb:
-      uri: mongodb://root:814362@localhost:27017/chat-service?authSource=admin
+      uri: ${MONGODB_URI:mongodb://localhost:27017/chat-service}
       auto-index-creation: true
 app:
   services:
     profile:
       url: http://localhost:8082/profile
+
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

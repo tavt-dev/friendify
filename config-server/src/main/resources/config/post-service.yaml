@@ -20,9 +20,9 @@ spring:
       max-request-size: 50MB
   data:
     mongodb:
-      uri: mongodb://root:814362@localhost:27017/post-service?authSource=admin
+      uri: ${MONGODB_URI:mongodb://localhost:27017/post-service}
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     consumer:
       group-id: post-service-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -42,3 +42,6 @@ app:
       url: http://localhost:8088/interaction
     group:
       url: http://localhost:8089/group
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

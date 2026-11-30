@@ -15,9 +15,9 @@ spring:
     name: group-service
   data:
     mongodb:
-      uri: mongodb://root:814362@localhost:27017/group-service?authSource=admin
+      uri: ${MONGODB_URI:mongodb://localhost:27017/group-service}
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     consumer:
       group-id: group-service-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -32,3 +32,7 @@ app:
     profile:
       url: http://localhost:8082/profile
 
+
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

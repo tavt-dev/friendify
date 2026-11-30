@@ -16,7 +16,7 @@ spring:
   datasource:
     url: ${DBMS_CONNECTION:jdbc:mysql://localhost:3306/interaction_service?createDatabaseIfNotExist=true}
     username: ${DBMS_USERNAME:root}
-    password: ${DBMS_PASSWORD:814362}
+    password: ${DBMS_PASSWORD:friendify-local}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -25,7 +25,7 @@ spring:
     properties:
       hibernate.dialect: org.hibernate.dialect.MySQLDialect
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     consumer:
       group-id: interaction-service-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -43,3 +43,7 @@ app:
     profile:
       url: http://localhost:8082/profile
 
+
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

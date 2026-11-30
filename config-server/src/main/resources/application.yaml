@@ -25,4 +25,4 @@ logging:
   level:
     org:
       springframework:
-        cloud: DEBUG
+        cloud: INFO

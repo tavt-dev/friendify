@@ -12,17 +12,17 @@ springdoc:
 
 spring:
   application:
-    name: user-service
+    name: profile-service
   datasource:
-    url: jdbc:mysql://localhost:3306/profile_service
-    username: root
-    password: 814362
+    url: ${DBMS_CONNECTION:jdbc:mysql://localhost:3306/profile_service?createDatabaseIfNotExist=true}
+    username: ${DBMS_USERNAME:root}
+    password: ${DBMS_PASSWORD:friendify-local}
   jpa:
     hibernate:
       ddl-auto: update
     show-sql: true
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     consumer:
       group-id: profile-service-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -35,3 +35,6 @@ spring:
 app:
   services:
     file: http://localhost:8085
+jwt:
+  signerKey: ${JWT_SIGNER_KEY}
+  issuer: friendify.com

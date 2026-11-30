@@ -14,7 +14,7 @@ spring:
   datasource:
     url: ${DBMS_CONNECTION:jdbc:mysql://localhost:3306/identity_service?createDatabaseIfNotExist=true}
     username: ${DBMS_USERNAME:root}
-    password: ${DBMS_PASSWORD:814362}
+    password: ${DBMS_PASSWORD:friendify-local}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -25,7 +25,7 @@ spring:
       hibernate.dialect: org.hibernate.dialect.MySQLDialect
 
   kafka:
-    bootstrap-servers: localhost:9094
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -34,10 +34,10 @@ spring:
       client:
         registration:
           google:
-            client-id: ${CLIENT_ID}
-            client-secret: ${CLIENT_SECRET}
+            client-id: ${GOOGLE_CLIENT_ID:local-test-client}
+            client-secret: ${GOOGLE_CLIENT_SECRET:local-test-secret}
             scope: profile, email
-            redirect-uri: "${GOOGLE_REDIRECT_URI}/{registrationId}"
+            redirect-uri: "${GOOGLE_REDIRECT_URI:http://localhost:5173/api/v1/identity/login/oauth2/code}/{registrationId}"
             client-name: Google
         provider:
           google:
@@ -57,6 +57,6 @@ app:
     authorizedRedirectUri: "http://localhost:5173/oauth2/redirect"
   seed:
     admin:
-      username: "admin"
-      password: "admin"
+      username: ${ADMIN_USERNAME:admin}
+      password: ${ADMIN_PASSWORD:friendify-local-admin}
       email: "friendifyadmin@yopmail.com"
