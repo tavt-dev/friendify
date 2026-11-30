@@ -79,6 +79,7 @@ public class CommentService {
     }
 
     public PageResponse<CommentResponse> getCommentsByPost(String postId, int page, int size) {
+        validatePostExists(postId);
         String userId = getCurrentUserId();
 
         Pageable pageable = PageRequest.of(page - 1, size, Sort.by("createdAt").descending());
@@ -246,6 +247,7 @@ public class CommentService {
         String userId = getCurrentUserId();
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
+        validatePostExists(comment.getPostId());
         return buildCommentResponse(comment, userId);
     }
 
@@ -256,6 +258,7 @@ public class CommentService {
         Comment parentComment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
         
+        validatePostExists(parentComment.getPostId());
         Pageable pageable = PageRequest.of(page - 1, size, Sort.by("createdAt").ascending());
         
         // Get all replies for this comment

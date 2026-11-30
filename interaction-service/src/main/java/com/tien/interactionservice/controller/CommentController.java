@@ -19,6 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class CommentController {
     CommentService commentService;
 
+    @GetMapping("/post/{postId}/count")
+    ApiResponse<Long> getCommentCount(@PathVariable String postId) {
+        return ApiResponse.<Long>builder().result(commentService.getCommentCountByPost(postId)).build();
+    }
+
     @PostMapping
     ApiResponse<CommentResponse> createComment(@Valid @RequestBody CreateCommentRequest request) {
         return ApiResponse.<CommentResponse>builder()

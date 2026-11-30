@@ -28,7 +28,7 @@ public interface LikeRepository extends JpaRepository<Like, String> {
     long countByCommentId(@Param("commentId") String commentId);
 
     @Modifying
-    @Query("DELETE FROM Like l WHERE l.postId = :postId")
+    @Query("DELETE FROM Like l WHERE l.postId = :postId OR l.commentId IN (SELECT c.id FROM Comment c WHERE c.postId = :postId)")
     void deleteByPostId(@Param("postId") String postId);
 
     @Modifying

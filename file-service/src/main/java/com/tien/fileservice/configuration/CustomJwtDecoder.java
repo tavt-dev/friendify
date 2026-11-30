@@ -1,29 +1,30 @@
 package com.tien.fileservice.configuration;
 
-import java.text.ParseException;
-
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtException;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Component;
 
-import com.nimbusds.jwt.SignedJWT;
-
+/** Verifies HS512 signatures, issuer, subject and token timestamps. */
 @Component
 public class CustomJwtDecoder implements JwtDecoder {
+    private final NimbusJwtDecoder delegate;
+
+    public CustomJwtDecoder(@Value("${jwt.signerKey}") String signerKey,
+                            @Value("${jwt.issuer:friendify.com}") String issuer) {
+        delegate = NimbusJwtDecoder.withSecretKey(
+                new SecretKeySpec(signerKey.getBytes(StandardCharsets.UTF_8), "HmacSHA512"))
+                .macAlgorithm(MacAlgorithm.HS512).build();
+        delegate.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                new JwtClaimValidator<Object>("exp", value -> value != null),
+                new JwtClaimValidator<String>("sub", value -> value != null && !value.isBlank())));
+    }
+
     @Override
     public Jwt decode(String token) throws JwtException {
-        try {
-            SignedJWT signedJWT = SignedJWT.parse(token);
-
-            return new Jwt(
-                    token,
-                    signedJWT.getJWTClaimsSet().getIssueTime().toInstant(),
-                    signedJWT.getJWTClaimsSet().getExpirationTime().toInstant(),
-                    signedJWT.getHeader().toJSONObject(),
-                    signedJWT.getJWTClaimsSet().getClaims());
-        } catch (ParseException exception) {
-            throw new JwtException("Invalid Token");
-        }
+        return delegate.decode(token);
     }
 }

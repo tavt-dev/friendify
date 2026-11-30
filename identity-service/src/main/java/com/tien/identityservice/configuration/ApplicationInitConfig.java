@@ -98,10 +98,7 @@ public class ApplicationInitConfig {
 
             userRepository.save(admin);
 
-            log.warn(
-                    "[INIT] Admin '{}' created with default password '{}'. Please change it ASAP.",
-                    adminUsername,
-                    adminPassword);
+            log.info("[INIT] Admin '{}' created.", adminUsername);
             log.info("[INIT] Default data initialization completed.");
         };
     }

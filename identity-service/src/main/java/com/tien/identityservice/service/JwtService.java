@@ -100,10 +100,16 @@ public class JwtService {
         SignedJWT signedJWT = SignedJWT.parse(token);
         JWSVerifier verifier = new MACVerifier(signerKey.getBytes());
 
+        var claims = signedJWT.getJWTClaimsSet();
+        if (!JWSAlgorithm.HS512.equals(signedJWT.getHeader().getAlgorithm())
+                || !issuer.equals(claims.getIssuer()) || claims.getJWTID() == null
+                || claims.getSubject() == null) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
         boolean isVerified = signedJWT.verify(verifier);
         Date expiryTime = calculateExpiryTime(signedJWT, isRefresh);
-        boolean isExpired = !expiryTime.after(new Date());
-        String jwtId = signedJWT.getJWTClaimsSet().getJWTID();
+        boolean isExpired = expiryTime == null || !expiryTime.after(new Date());
+        String jwtId = claims.getJWTID();
         boolean isRevoked = invalidatedTokenRepository.existsById(jwtId);
 
         if (!isVerified || isExpired) {
@@ -116,6 +122,11 @@ public class JwtService {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
+        boolean active = userRepository.findById(claims.getSubject())
+                .map(user -> Boolean.TRUE.equals(user.getIsActive())).orElse(false);
+        if (!active) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
         return signedJWT;
     }
 

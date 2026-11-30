@@ -1,6 +1,7 @@
 package com.tien.interactionservice.listener;
 
-import com.tien.interactionservice.event.PostEvent;
+import com.tien.sharedcontacts.post.PostEvent;
+import org.springframework.transaction.annotation.Transactional;
 import com.tien.interactionservice.repository.CommentRepository;
 import com.tien.interactionservice.repository.LikeRepository;
 import lombok.AccessLevel;
@@ -18,24 +19,26 @@ public class PostEventListener {
     CommentRepository commentRepository;
     LikeRepository likeRepository;
 
+    @Transactional
     @KafkaListener(topics = "post.events", groupId = "interaction-service-group")
     public void handlePostEvent(PostEvent event) {
         log.info("Received post event: {}", event);
 
-        if (event == null || event.getPostId() == null) {
+        if (event == null || event.postId() == null) {
             log.error("Invalid post event received");
             return;
         }
 
         try {
-            if ("DELETED".equals(event.getEventType())) {
+            if ("DELETED".equals(event.eventType())) {
                 // Delete all comments and likes for this post
-                commentRepository.deleteByPostId(event.getPostId());
-                likeRepository.deleteByPostId(event.getPostId());
-                log.info("Deleted all comments and likes for postId: {}", event.getPostId());
+                likeRepository.deleteByPostId(event.postId());
+                commentRepository.deleteByPostId(event.postId());
+                log.info("Deleted all comments and likes for postId: {}", event.postId());
             }
         } catch (Exception e) {
             log.error("Error handling post event: {}", e.getMessage(), e);
+            throw e;
         }
     }
 }

@@ -1,41 +1,30 @@
 package com.tien.chatservice.configuration;
 
-import java.text.ParseException;
-import java.time.Instant;
-
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtException;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Component;
 
-import com.nimbusds.jwt.SignedJWT;
-
+/** Verifies HS512 signatures, issuer, subject and token timestamps. */
 @Component
 public class CustomJwtDecoder implements JwtDecoder {
+    private final NimbusJwtDecoder delegate;
+
+    public CustomJwtDecoder(@Value("${jwt.signerKey}") String signerKey,
+                            @Value("${jwt.issuer:friendify.com}") String issuer) {
+        delegate = NimbusJwtDecoder.withSecretKey(
+                new SecretKeySpec(signerKey.getBytes(StandardCharsets.UTF_8), "HmacSHA512"))
+                .macAlgorithm(MacAlgorithm.HS512).build();
+        delegate.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                new JwtClaimValidator<Object>("exp", value -> value != null),
+                new JwtClaimValidator<String>("sub", value -> value != null && !value.isBlank())));
+    }
+
     @Override
     public Jwt decode(String token) throws JwtException {
-        try {
-            SignedJWT signedJWT = SignedJWT.parse(token);
-            var claimsSet = signedJWT.getJWTClaimsSet();
-
-            var issuedAt =
-                    claimsSet.getIssueTime() != null ? claimsSet.getIssueTime().toInstant() : Instant.now();
-
-            var expirationTime = claimsSet.getExpirationTime();
-            if (expirationTime == null) {
-                throw new JwtException("Token missing expiration time");
-            }
-
-            return new Jwt(
-                    token,
-                    issuedAt,
-                    expirationTime.toInstant(),
-                    signedJWT.getHeader().toJSONObject(),
-                    claimsSet.getClaims());
-        } catch (ParseException exception) {
-            throw new JwtException("Invalid Token: " + exception.getMessage());
-        } catch (Exception exception) {
-            throw new JwtException("Failed to decode token: " + exception.getMessage());
-        }
+        return delegate.decode(token);
     }
 }

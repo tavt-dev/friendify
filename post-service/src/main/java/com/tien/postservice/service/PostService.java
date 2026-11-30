@@ -11,6 +11,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.kafka.core.KafkaTemplate;
+import com.tien.sharedcontacts.post.PostEvent;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.tien.postservice.dto.PageResponse;
@@ -49,6 +51,7 @@ public class PostService {
     InteractionClient interactionClient;
     GroupClient groupClient;
     ImageUploadKafkaService imageUploadKafkaService;
+    KafkaTemplate<String, Object> kafkaTemplate;
 
     SavedPostRepository savedPostRepository;
 
@@ -114,6 +117,8 @@ public class PostService {
                 post = postRepository.save(post);
             } catch (Exception e) {
                 log.error("Failed to upload images for post: {}", post.getId(), e);
+                postRepository.delete(post);
+                throw new AppException(ErrorCode.IMAGE_UPLOAD_FAILED);
             }
         }
         // Nếu có imageUrls (đã upload trước), sử dụng trực tiếp
@@ -157,6 +162,7 @@ public class PostService {
 
         Post post = postRepository.findById(postId).orElseThrow(() -> new AppException(ErrorCode.POST_NOT_FOUND));
 
+        requireViewAccess(post, userId);
         if (savedPostRepository.existsByUserIdAndPostId(userId, postId)) {
             throw new AppException(ErrorCode.POST_ALREADY_SAVED);
         }
@@ -204,11 +210,11 @@ public class PostService {
         var postList = pageData.getContent().stream()
                 .map(savedPost -> {
                     Post post = postMap.get(savedPost.getPostId());
-                    if (post == null) {
+                    if (post == null || !canView(post, userId)) {
                         return null;
                     }
                     var postResponse = postMapper.toPostResponse(post);
-                    enrichPostResponse(postResponse, post, userProfileResponse);
+                    enrichPostResponse(postResponse, post, getUserProfile(post.getUserId()));
                     return postResponse;
                 })
                 .filter(post -> post != null)
@@ -230,6 +236,7 @@ public class PostService {
         Post originalPost =
                 postRepository.findById(postId).orElseThrow(() -> new AppException(ErrorCode.POST_NOT_FOUND));
 
+        requireViewAccess(originalPost, userId);
         // Kiểm tra quyền share: chỉ có thể share PUBLIC posts hoặc posts của chính mình
         if (originalPost.getPrivacy() == PrivacyType.PRIVATE
                 && !originalPost.getUserId().equals(userId)) {
@@ -303,10 +310,7 @@ public class PostService {
         String userId = getCurrentUserId();
         Post post = postRepository.findById(postId).orElseThrow(() -> new AppException(ErrorCode.POST_NOT_FOUND));
 
-        // Kiểm tra quyền xem: nếu post là PRIVATE, chỉ owner mới xem được
-        if (post.getPrivacy() == PrivacyType.PRIVATE && !post.getUserId().equals(userId)) {
-            throw new AppException(ErrorCode.UNAUTHORIZED);
-        }
+        requireViewAccess(post, userId);
 
         return buildPostResponse(post, post.getUserId());
     }
@@ -330,15 +334,14 @@ public class PostService {
             throw new AppException(ErrorCode.POST_NOT_OWNER);
         }
 
-        boolean hasContent = content != null && !content.trim().isEmpty();
+        String effectiveContent = content != null ? content : post.getContent();
+        List<String> effectiveImageUrls = imageUrls != null ? imageUrls : post.getImageUrls();
+        boolean hasContent = effectiveContent != null && !effectiveContent.trim().isEmpty();
         boolean hasImages = images != null && !images.isEmpty();
-        boolean hasImageUrls = imageUrls != null && !imageUrls.isEmpty();
+        boolean hasImageUrls = effectiveImageUrls != null && !effectiveImageUrls.isEmpty();
 
         // Kiểm tra post không được rỗng sau khi update
-        if (!hasContent
-                && !hasImages
-                && !hasImageUrls
-                && (post.getImageUrls() == null || post.getImageUrls().isEmpty())) {
+        if (!hasContent && !hasImages && !hasImageUrls) {
             throw new AppException(ErrorCode.POST_EMPTY);
         }
 
@@ -359,9 +362,9 @@ public class PostService {
                 post.setImageUrls(uploadedImageUrls);
             } catch (Exception e) {
                 log.error("Failed to upload images for post: {}", post.getId(), e);
+                throw new AppException(ErrorCode.IMAGE_UPLOAD_FAILED);
             }
-        } else if (hasImageUrls) {
-            // Cập nhật với imageUrls đã có sẵn
+        } else if (imageUrls != null) {
             post.setImageUrls(imageUrls);
         }
 
@@ -387,7 +390,11 @@ public class PostService {
         if (post.getOriginalPostId() == null) {
             // Xóa các SharedPost records liên quan
             sharedPostRepository.deleteAllByPostId(postId);
-            // Xóa tất cả các shared posts (Post có originalPostId = postId này)
+            // Remove saved references and interactions belonging to copies as well.
+            for (Post shared : postRepository.findAllByOriginalPostId(postId)) {
+                savedPostRepository.deleteAllByPostId(shared.getId());
+                publishPostDeleted(shared);
+            }
             postRepository.deleteAllByOriginalPostId(postId);
         } else {
             // Nếu đây là shared post, xóa SharedPost record tương ứng
@@ -395,8 +402,12 @@ public class PostService {
                     .ifPresent(sharedPostRepository::delete);
         }
 
-        // Xóa post
         postRepository.delete(post);
+        publishPostDeleted(post);
+    }
+
+    private void publishPostDeleted(Post post) {
+        kafkaTemplate.send("post.events", post.getId(), new PostEvent(post.getId(), post.getUserId(), "DELETED", Instant.now()));
     }
 
     public PageResponse<PostResponse> getPostsByUserId(String userId, int page, int size) {
@@ -405,7 +416,7 @@ public class PostService {
 
         Pageable pageable =
                 PageRequest.of(page - 1, size, Sort.by("createdDate").descending());
-        var pageData = postRepository.findByUserIdWithPrivacy(userId, pageable);
+        var pageData = postRepository.findByUserIdWithPrivacy(userId, currentUserId, pageable);
 
         // Loại bỏ posts trong group khi xem posts của user
         var postList = pageData.getContent().stream()
@@ -747,7 +758,20 @@ public class PostService {
         return postResponse;
     }
 
+    private boolean canView(Post post, String userId) {
+        if (post.getPrivacy() == PrivacyType.PRIVATE && !post.getUserId().equals(userId)) return false;
+        if (post.getGroupId() != null && !post.getGroupId().isBlank()) {
+            var response = groupClient.canViewPosts(post.getGroupId());
+            return response != null && Boolean.TRUE.equals(response.getResult());
+        }
+        return true;
+    }
+
+    private void requireViewAccess(Post post, String userId) {
+        if (!canView(post, userId)) throw new AppException(ErrorCode.UNAUTHORIZED);
+    }
+
     public boolean checkPostExists(String postId) {
-        return postRepository.existsById(postId);
+        return postRepository.findById(postId).map(post -> canView(post, getCurrentUserId())).orElse(false);
     }
 }

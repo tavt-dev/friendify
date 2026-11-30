@@ -1,95 +1,47 @@
 package com.tien.notificationservice.controller;
 
+import java.util.Map;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-
 import com.tien.event.dto.NotificationEvent;
 import com.tien.notificationservice.dto.request.Recipient;
 import com.tien.notificationservice.dto.request.SendEmailRequest;
 import com.tien.notificationservice.service.EmailService;
 import com.tien.notificationservice.service.NotificationService;
-
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class NotificationController {
+    private final EmailService emailService;
+    private final NotificationService notificationService;
 
-	EmailService emailService;
-	NotificationService notificationService;
+    @KafkaListener(topics = "notification-delivery")
+    public void listenNotificationDelivery(NotificationEvent message) {
+        if (message == null) return;
+        Map<String, Object> params = message.getParam();
+        if (params != null && params.get("userId") != null) {
+            // In-app delivery must not depend on the availability of the email provider.
+            notificationService.createNotification(params.get("userId").toString(),
+                    value(params, "type", "SYSTEM"),
+                    message.getSubject() != null ? message.getSubject() : "Notification",
+                    message.getBody() != null ? message.getBody() : "",
+                    value(params, "relatedUserId", null), value(params, "relatedEntityId", null),
+                    value(params, "relatedEntityType", null));
+        }
+        if (message.getRecipient() == null || message.getRecipient().isBlank()) return;
+        try {
+            emailService.sendEmail(SendEmailRequest.builder()
+                    .to(Recipient.builder().email(message.getRecipient()).build())
+                    .subject(message.getSubject()).htmlContent(message.getBody()).build());
+        } catch (Exception exception) {
+            log.error("Email delivery failed for recipient {}", message.getRecipient(), exception);
+        }
+    }
 
-	@KafkaListener(topics = "notification-delivery")
-	public void listenNotificationDelivery(NotificationEvent message) {
-		log.info("Message received: {}", message);
-
-		if (message == null) {
-			log.error("Received null NotificationEvent");
-			return;
-		}
-
-		if (message.getRecipient() == null || message.getRecipient().isEmpty()) {
-			log.error("NotificationEvent has null or empty recipient");
-			return;
-		}
-
-		if (message.getSubject() == null || message.getSubject().isEmpty()) {
-			log.warn("NotificationEvent has null or empty subject for recipient: {}", message.getRecipient());
-		}
-
-		if (message.getBody() == null || message.getBody().isEmpty()) {
-			log.warn("NotificationEvent has null or empty body for recipient: {}", message.getRecipient());
-		}
-
-		try {
-			// Send email
-			emailService.sendEmail(SendEmailRequest.builder()
-					.to(Recipient.builder().email(message.getRecipient()).build())
-					.subject(message.getSubject())
-					.htmlContent(message.getBody())
-					.build());
-			log.info("Email sent successfully to: {}", message.getRecipient());
-
-			// Save notification to database if userId is provided in param map
-			if (message.getParam() != null) {
-				try {
-					Object userIdObj = message.getParam().get("userId");
-					if (userIdObj != null) {
-						String userId = userIdObj.toString();
-						String type = message.getParam().get("type") != null 
-								? message.getParam().get("type").toString() 
-								: "SYSTEM";
-						String relatedUserId = message.getParam().get("relatedUserId") != null 
-								? message.getParam().get("relatedUserId").toString() 
-								: null;
-						String relatedEntityId = message.getParam().get("relatedEntityId") != null 
-								? message.getParam().get("relatedEntityId").toString() 
-								: null;
-						String relatedEntityType = message.getParam().get("relatedEntityType") != null 
-								? message.getParam().get("relatedEntityType").toString() 
-								: null;
-
-						notificationService.createNotification(
-								userId,
-								type,
-								message.getSubject() != null ? message.getSubject() : "Notification",
-								message.getBody() != null ? message.getBody() : "",
-								relatedUserId,
-								relatedEntityId,
-								relatedEntityType);
-						log.info("Notification saved to database for user: {}", userId);
-					}
-				} catch (Exception e) {
-					log.error("Failed to save notification to database", e);
-				}
-			}
-		} catch (Exception e) {
-			log.error("Failed to send email to: {}", message.getRecipient(), e);
-			// Don't rethrow to avoid Kafka message retry loop
-		}
-	}
+    private String value(Map<String, Object> params, String key, String fallback) {
+        return params.get(key) != null ? params.get(key).toString() : fallback;
+    }
 }

@@ -1,6 +1,7 @@
 package com.tien.identityservice.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +19,7 @@ public class ChangePasswordRequest {
     String oldPassword;
 
     @NotBlank(message = "Mật khẩu mới không được để trống")
+    @Size(min = 6, message = "INVALID_PASSWORD")
     String newPassword;
 }
 

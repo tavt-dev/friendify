@@ -387,17 +387,16 @@ public class GroupService {
 		}
 
 		// Nếu cần phê duyệt, tạo join request
-		if (joinRequestRepository.existsByGroupIdAndUserId(groupId, userId)) {
+		JoinRequest joinRequest = joinRequestRepository.findByGroupIdAndUserId(groupId, userId)
+				.orElseGet(() -> JoinRequest.builder().groupId(groupId).userId(userId).build());
+		if (joinRequest.getStatus() == RequestStatus.PENDING) {
 			throw new AppException(ErrorCode.JOIN_REQUEST_ALREADY_EXISTS);
 		}
-
-		JoinRequest joinRequest = JoinRequest.builder()
-				.groupId(groupId)
-				.userId(userId)
-				.status(RequestStatus.PENDING)
-				.message(request.getMessage())
-				.requestedDate(Instant.now())
-				.build();
+		joinRequest.setStatus(RequestStatus.PENDING);
+		joinRequest.setMessage(request != null ? request.getMessage() : null);
+		joinRequest.setRequestedDate(Instant.now());
+		joinRequest.setReviewedDate(null);
+		joinRequest.setReviewedBy(null);
 		joinRequestRepository.save(joinRequest);
 	}
 

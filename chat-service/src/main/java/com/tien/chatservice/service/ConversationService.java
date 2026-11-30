@@ -63,9 +63,13 @@ public class ConversationService {
         List<String> otherParticipantIds = getOtherParticipantIds(request.getParticipantIds(), currentUserId);
         List<ProfileResponse> participantProfiles = getProfilesOrThrow(otherParticipantIds);
 
-        // Tự động xác định loại conversation: 1 người khác = DIRECT, nhiều hơn = GROUP
-        TypeConversation typeConversation =
-                (otherParticipantIds.size() == 1) ? TypeConversation.DIRECT : TypeConversation.GROUP;
+        TypeConversation typeConversation = request.getTypeConversation() != null
+                ? request.getTypeConversation()
+                : (otherParticipantIds.size() == 1 ? TypeConversation.DIRECT : TypeConversation.GROUP);
+        if (otherParticipantIds.isEmpty()
+                || (typeConversation == TypeConversation.DIRECT && otherParticipantIds.size() != 1)) {
+            throw new AppException(ErrorCode.INVALID_CONVERSATION_TYPE);
+        }
 
         List<ParticipantInfo> participantInfos =
                 buildParticipantInfos(currentUserInfo, participantProfiles, typeConversation, true);

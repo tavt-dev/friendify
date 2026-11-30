@@ -48,6 +48,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             "/identity/auth/.*",
             "/identity/oauth2/.*",
             "/identity/login/oauth2/.*",
+            "/chat/ws(/.*)?",
             "/notification/email/send",
             "/file/media/download/.*"
     };
@@ -60,6 +61,13 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
         log.debug("Đang xử lý request: {}", path);
+
+        // Internal service APIs are reached directly by trusted services, never by browser clients.
+        if (path.matches(java.util.regex.Pattern.quote(apiPrefix) + "/[^/]+/internal(/.*)?")
+                || path.equals(apiPrefix + "/notification/email/send")) {
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
 
         if (isPublicEndpoint(exchange.getRequest())) {
             log.debug("Endpoint công khai, bỏ qua xác thực");
@@ -90,20 +98,10 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         log.debug("Đang xác thực token");
 
         return identityService.introspect(token)
-                .flatMap(apiResponse -> {
-                    if (apiResponse != null
-                            && apiResponse.getResult() != null
-                            && apiResponse.getResult().isValid()) {
-                        log.debug("Token hợp lệ");
-                        return chain.filter(exchange);
-                    }
-                    log.warn("Token không hợp lệ");
-                    return unauthenticated(exchange.getResponse());
-                })
-                .onErrorResume(throwable -> {
-                    log.error("Lỗi khi xác thực token", throwable);
-                    return unauthenticated(exchange.getResponse());
-                });
+                .map(apiResponse -> apiResponse.getResult() != null && apiResponse.getResult().isValid())
+                .onErrorReturn(false)
+                .defaultIfEmpty(false)
+                .flatMap(valid -> valid ? chain.filter(exchange) : unauthenticated(exchange.getResponse()));
     }
 
     @Override

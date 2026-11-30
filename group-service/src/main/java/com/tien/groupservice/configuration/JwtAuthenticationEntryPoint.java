@@ -26,6 +26,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
 		ObjectMapper objectMapper = new ObjectMapper();
 		response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
 		response.getWriter().write(objectMapper.writeValueAsString(apiResponse));
 		response.flushBuffer();
 	}

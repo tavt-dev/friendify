@@ -56,11 +56,12 @@ public class FriendshipController {
 
     @GetMapping("/friends")
     ApiResponse<PageResponse<FriendshipResponse>> getFriends(
+            @RequestParam(value = "userId", required = false) String requestedUserId,
             @RequestParam(value = "page", required = false, defaultValue = "1") int page,
             @RequestParam(value = "size", required = false, defaultValue = "20") int size) {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
         return ApiResponse.<PageResponse<FriendshipResponse>>builder()
-                .result(friendshipService.getFriends(userId, page, size))
+                .result(friendshipService.getFriends(requestedUserId != null ? requestedUserId : userId, page, size))
                 .build();
     }
 

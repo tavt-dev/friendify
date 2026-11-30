@@ -28,4 +28,6 @@ public class UserUpdateRequest {
     LocalDate dob;
 
     List<String> roles;
+
+    Boolean isActive;
 }

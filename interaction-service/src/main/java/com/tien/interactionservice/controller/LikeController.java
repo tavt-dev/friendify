@@ -18,6 +18,16 @@ import org.springframework.web.bind.annotation.*;
 public class LikeController {
     LikeService likeService;
 
+    @GetMapping("/post/{postId}/count")
+    ApiResponse<Long> getLikeCount(@PathVariable String postId) {
+        return ApiResponse.<Long>builder().result(likeService.getLikeCountByPost(postId)).build();
+    }
+
+    @GetMapping("/post/{postId}/is-liked")
+    ApiResponse<Boolean> isLiked(@PathVariable String postId) {
+        return ApiResponse.<Boolean>builder().result(likeService.isPostLiked(postId)).build();
+    }
+
     @PostMapping
     ApiResponse<LikeResponse> createLike(@Valid @RequestBody CreateLikeRequest request) {
         return ApiResponse.<LikeResponse>builder()

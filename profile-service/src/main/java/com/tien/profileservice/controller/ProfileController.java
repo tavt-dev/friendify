@@ -25,6 +25,12 @@ public class ProfileController {
 
     ProfileService profileService;
 
+    @GetMapping("/batch")
+    ApiResponse<List<ProfileResponse>> getProfiles(@RequestParam("userIds") List<String> userIds) {
+        return ApiResponse.<List<ProfileResponse>>builder()
+                .result(profileService.getProfiles(userIds)).build();
+    }
+
     @GetMapping("/{profileId}")
     ApiResponse<ProfileResponse> getProfile(@PathVariable String profileId) {
         return ApiResponse.<ProfileResponse>builder()

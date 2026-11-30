@@ -25,9 +25,9 @@ public interface PostRepository extends MongoRepository<Post, String> {
     Page<Post> findByUserIdInWithPrivacyFilter(List<String> userIds, String currentUserId, Pageable pageable);
 
     @Query("{ $and: [ " + "{ userId: ?0 }, "
-            + "{ $or: [ { privacy: 'PUBLIC' }, { privacy: 'PRIVATE', userId: ?0 } ] } "
+            + "{ $or: [ { privacy: 'PUBLIC' }, { privacy: 'PRIVATE', userId: ?1 } ] } "
             + "] }")
-    Page<Post> findByUserIdWithPrivacy(String userId, Pageable pageable);
+    Page<Post> findByUserIdWithPrivacy(String userId, String currentUserId, Pageable pageable);
 
     @Query("{ $and: [ " + "{ $or: [ { privacy: 'PUBLIC' }, { userId: ?0 } ] }, "
             + "{ content: { $regex: ?1, $options: 'i' } }, "
