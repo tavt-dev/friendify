@@ -9,7 +9,7 @@ Ngày kiểm tra: **2026-12-01**, múi giờ Asia/Bangkok.
 | Build Maven toàn bộ 13 module | PASS |
 | Test Maven | 89 test khác nhau, 0 failure/error/skip |
 | Integration API qua gateway và kiểm tra trực tiếp service | 15 kịch bản PASS; 237 HTTP request trên 133 mẫu method/path, gồm cả ca bị từ chối |
-| FE Vitest | 25/25 PASS |
+| FE Vitest | 28/28 PASS |
 | FE production build | PASS |
 | Đối chiếu FE với OpenAPI runtime của 9 service nghiệp vụ | 127 khai báo đường dẫn khớp |
 | Chromium E2E trên dev server | 20/20 PASS |
@@ -59,6 +59,7 @@ Môi trường thực tế: OpenJDK 21, Maven 3.9.12, Node 26.13.1; MySQL 8.4, M
 ## Rà soát bổ sung: chat và xóa bình luận
 
 - Sửa kết nối STOMP bị ngắt mỗi lần danh sách chat thay đổi; trang chat và hộp chat chia sẻ kết nối nhưng mỗi nơi giữ callback riêng. Reconnect phục hồi các đăng ký, logout hủy cả kết nối đang chờ.
+- Lịch sử tải chậm gộp lại các sự kiện realtime phát sinh trong lúc chờ, giữ tin mới, sửa/xóa và tin đang gửi. Ca chat có chủ động giữ phản hồi lịch sử cũ; luồng hai phiên cũng đã chạy lặp lại 3 lần PASS.
 - Xác định tin nhắn của mình bằng ID người gửi, thay đúng một tin nhắn tạm khi có xác nhận; không xóa nhầm các lượt gửi liên tiếp. Sửa/xóa tin và gửi qua REST đều phát sự kiện realtime cho FE.
 - API conversation trả nội dung/thời gian tin gần nhất và sắp xếp danh sách theo hoạt động. Nhóm cùng thành viên vẫn tạo độc lập; DIRECT tái sử dụng đúng cuộc trò chuyện và tương thích khóa dữ liệu cũ.
 - Admin cuối cùng rời nhóm sẽ chuyển quyền cho thành viên còn lại. Xóa conversation hoặc tin nhắn dọn cả message/read receipt liên quan.
